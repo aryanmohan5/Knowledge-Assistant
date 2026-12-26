@@ -1,44 +1,71 @@
 @import "tailwindcss";
 
+/*
+ * Design tokens. Names are shared by the dashboard, auth pages and the
+ * embeddable widget (src/app/embed), so keep existing names stable.
+ */
 :root {
-  --background: #fafafa;
-  --foreground: #171717;
+  --background: #f7f8fa;
+  --foreground: #0f1115;
   --surface: #ffffff;
-  --muted: #6b6b6b;
-  --border: #e5e5e5;
-  --accent: #2f5bd3;
+  --surface-2: #f2f4f7;
+  --muted: #5d6470;
+  --border: #e4e7ec;
+  --border-strong: #cfd4dc;
+  --accent: #3355e0;
   --accent-foreground: #ffffff;
-  --danger: #b42318;
+  --accent-2: #7a4fd6;
+  --success: #12805c;
+  --warning: #b45309;
+  --danger: #c4321f;
+  --ring: rgb(51 85 224 / 0.35);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0b0c0f;
+    --foreground: #ececef;
+    --surface: #131419;
+    --surface-2: #1a1c22;
+    --muted: #9a9fab;
+    --border: #262830;
+    --border-strong: #363944;
+    --accent: #7d9bff;
+    --accent-foreground: #0b0c0f;
+    --accent-2: #b49bff;
+    --success: #4cc79a;
+    --warning: #f0b45a;
+    --danger: #ff8a7a;
+    --ring: rgb(125 155 255 / 0.4);
+  }
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
   --color-muted: var(--muted);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-accent-2: var(--accent-2);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
   --color-danger: var(--danger);
+  --color-ring: var(--ring);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0e0e10;
-    --foreground: #ededed;
-    --surface: #17171a;
-    --muted: #a1a1a6;
-    --border: #2c2c31;
-    --accent: #7c9cff;
-    --accent-foreground: #0e0e10;
-    --danger: #ff8a7a;
-  }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }

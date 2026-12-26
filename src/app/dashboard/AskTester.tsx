@@ -1,17 +1,9 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-
-type AskResponse = {
-  answer: string;
-  grounded: boolean;
-  citations: Array<{ documentName: string; pageNumber: number }>;
-  invalidCitations: string[];
-  decomposition: { source: string; decomposition: { intent: string; parameters: Record<string, unknown>; confidence: number } };
-  system1: Array<Record<string, unknown> & { model: string; status: string }>;
-  sources: Array<{ documentName: string; pageNumber: number; score: number; excerpt: string }>;
-  trace: Array<{ stage: string; status: string; ms: number; detail?: string }>;
-};
+import { splitAnswer } from "@/lib/ask/renderCitations";
+import { PipelineInspector, type AskResponse } from "./PipelineInspector";
+import { Badge, Banner, Button, Card, SectionHeader } from "./ui";
 
 const EXAMPLES = [
   "I'm a sophomore with a 3.4 GPA. Am I eligible for the scholarship?",
@@ -20,10 +12,19 @@ const EXAMPLES = [
 ];
 
 /** Sends a question through /api/ask with an assistant token, exactly as an embedded widget would. */
-export function AskTester({ token, onTokenChange }: { token: string; onTokenChange: (t: string) => void }) {
+export function AskTester({
+  token,
+  onTokenChange,
+  onAsked,
+}: {
+  token: string;
+  onTokenChange: (t: string) => void;
+  /** Called after every run (usage counters change). */
+  onAsked: () => void;
+}) {
   const [question, setQuestion] = useState("");
   const [result, setResult] = useState<AskResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; stage?: string } | null>(null);
   const [pending, setPending] = useState(false);
 
   async function onAsk(e: FormEvent) {
@@ -37,136 +38,158 @@ export function AskTester({ token, onTokenChange }: { token: string; onTokenChan
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token.trim()}` },
         body: JSON.stringify({ question }),
       });
-      const body = await res.json().catch(() => ({}));
+      const body = (await res.json().catch(() => ({}))) as Partial<AskResponse> & {
+        message?: string;
+        stage?: string;
+        issues?: Array<{ message: string }>;
+      };
       if (!res.ok) {
-        const issue = (body as { issues?: Array<{ message: string }> }).issues?.[0]?.message;
-        const stage = (body as { stage?: string }).stage;
-        setError(`${issue ?? (body as { message?: string }).message ?? `Request failed (${res.status})`}${stage ? ` [stage: ${stage}]` : ""}`);
+        setError({ message: body.issues?.[0]?.message ?? body.message ?? `Request failed (${res.status}).`, stage: body.stage });
       } else {
         setResult(body as AskResponse);
       }
     } catch {
-      setError("Could not reach the server.");
+      setError({ message: "Could not reach the server." });
     } finally {
       setPending(false);
+      onAsked();
     }
   }
 
+  const decided = result?.system1.filter((r) => r.status === "decided" || r.status === "routed") ?? [];
+
   return (
-    <section className="mt-8 rounded-xl border border-border bg-surface p-5">
-      <h2 className="font-semibold">Ask tester</h2>
-      <p className="mt-1 text-sm text-muted">
-        Calls <code className="font-mono">POST /api/ask</code> with a token: Decomposer (LLM) → System 1 rules → Synthesizer (LLM).
-      </p>
+    <div className="space-y-6">
+      <Card className="p-5 sm:p-6">
+        <SectionHeader
+          title="Pipeline tester"
+          description={
+            <>
+              Calls <code className="rounded bg-surface-2 px-1 font-mono text-xs">POST /api/ask</code> with an assistant token, exactly as the embedded widget does. Every run counts toward usage.
+            </>
+          }
+        />
+        <form onSubmit={onAsk} className="mt-5 space-y-4">
+          <label className="block">
+            <span className="text-sm font-medium">Assistant token</span>
+            <input
+              value={token}
+              onChange={(e) => onTokenChange(e.target.value)}
+              required
+              spellCheck={false}
+              autoComplete="off"
+              placeholder="ka_live_…"
+              className="mt-1.5 block h-9 w-full rounded-lg border border-border bg-background px-3 font-mono text-sm outline-none focus:border-accent focus:ring-3 focus:ring-ring"
+            />
+          </label>
+          <label className="block">
+            <span className="text-sm font-medium">Question</span>
+            <textarea
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit();
+              }}
+              required
+              minLength={3}
+              maxLength={2000}
+              rows={3}
+              placeholder="Ask something your documents can answer…"
+              className="mt-1.5 block w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-accent focus:ring-3 focus:ring-ring"
+            />
+          </label>
+          <div className="flex flex-wrap gap-1.5">
+            <span className="mr-1 self-center text-xs text-muted">Try:</span>
+            {EXAMPLES.map((q) => (
+              <button
+                key={q}
+                type="button"
+                onClick={() => setQuestion(q)}
+                className="rounded-full border border-border bg-surface-2/60 px-2.5 py-1 text-xs text-muted transition hover:border-accent/50 hover:text-foreground"
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-3">
+            <Button type="submit" variant="primary" loading={pending} disabled={!token.trim() || question.trim().length < 3}>
+              {pending ? "Running pipeline…" : "Ask"}
+            </Button>
+            <span className="hidden text-xs text-muted sm:inline">Ctrl/⌘ + Enter</span>
+          </div>
+        </form>
 
-      <form onSubmit={onAsk} className="mt-4 space-y-3">
-        <label className="block">
-          <span className="text-sm font-medium">Assistant token</span>
-          <input
-            value={token}
-            onChange={(e) => onTokenChange(e.target.value)}
-            required
-            placeholder="ka_live_…"
-            className="mt-1 block w-full rounded-md border border-border bg-background px-3 py-1.5 font-mono text-sm outline-none focus:border-accent"
-          />
-        </label>
-        <label className="block">
-          <span className="text-sm font-medium">Question</span>
-          <textarea
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            required
-            minLength={3}
-            maxLength={2000}
-            rows={2}
-            className="mt-1 block w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-accent"
-          />
-        </label>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="submit" disabled={pending || !token.trim()} className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-accent-foreground hover:opacity-90 disabled:opacity-50">
-            {pending ? "Thinking…" : "Ask"}
-          </button>
-          {EXAMPLES.map((q) => (
-            <button key={q} type="button" onClick={() => setQuestion(q)} className="rounded-full border border-border px-2.5 py-1 text-xs text-muted hover:bg-background">
-              {q}
-            </button>
-          ))}
-        </div>
-      </form>
-
-      {error && <p role="alert" className="mt-4 rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
+        {error && (
+          <Banner kind="error" title="Request failed" onDismiss={() => setError(null)} className="mt-5">
+            {error.message}
+            {error.stage && (
+              <>
+                {" "}
+                <Badge tone="danger" className="ml-1">
+                  stage: {error.stage}
+                </Badge>
+              </>
+            )}
+          </Banner>
+        )}
+      </Card>
 
       {result && (
-        <div className="mt-5 space-y-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-sm font-semibold">Answer</h3>
-              <span
-                className={`rounded-full border px-2 py-0.5 text-xs ${result.grounded ? "border-green-600/40 text-green-700 dark:text-green-400" : "border-danger/40 text-danger"}`}
-              >
-                {result.grounded ? "Grounded" : "Not fully grounded"}
-              </span>
-            </div>
-            <p className="mt-2 whitespace-pre-wrap rounded-md border border-border bg-background p-3 text-sm leading-relaxed">{result.answer}</p>
-            {result.citations.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {result.citations.map((c) => (
-                  <span key={`${c.documentName}-${c.pageNumber}`} className="rounded-full border border-border px-2 py-0.5 text-xs">
-                    {c.documentName} · p.{c.pageNumber}
-                  </span>
-                ))}
+        <>
+          <Card className="p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold tracking-tight">Answer</h2>
+              <div className="flex flex-wrap gap-1.5">
+                <Badge tone={result.grounded ? "success" : "danger"}>{result.grounded ? "Grounded" : "Not fully grounded"}</Badge>
+                <Badge>{result.citations.length} citation{result.citations.length === 1 ? "" : "s"}</Badge>
               </div>
-            )}
-            {result.invalidCitations.length > 0 && (
-              <p className="mt-2 text-xs text-danger">Removed fabricated citations: {result.invalidCitations.join(", ")}</p>
-            )}
-          </div>
+            </div>
 
-          <details className="rounded-md border border-border p-3 text-sm" open>
-            <summary className="cursor-pointer font-semibold">Pipeline trace</summary>
-            <ol className="mt-3 space-y-1 text-xs">
-              {result.trace.map((t, i) => (
-                <li key={i} className="flex gap-2 font-mono">
-                  <span className="w-24 shrink-0">{t.stage}</span>
-                  <span className={t.status === "ok" ? "text-muted" : "text-accent"}>{t.status}</span>
-                  <span className="text-muted">{t.ms} ms</span>
-                  {t.detail && <span className="text-muted">· {t.detail}</span>}
-                </li>
-              ))}
-            </ol>
+            {result.notFound && (
+              <Banner kind="warning" title="Not in the knowledge base" className="mt-4">
+                The assistant found no relevant passages, so it answered with the explicit not-found reply instead of guessing.
+              </Banner>
+            )}
+            {decided.length > 0 && (
+              <Banner kind="info" title="Decided by System 1 rules" className="mt-4">
+                {decided.map((r) => r.model).join(", ")} produced this decision deterministically; the LLM only phrased it.
+              </Banner>
+            )}
 
-            <TraceBlock title={`1 · Decomposer (LLM): ${result.decomposition.source}`} value={result.decomposition.decomposition} />
-            <TraceBlock title="2 · System 1 (deterministic code)" value={result.system1.length ? result.system1 : "No System 1 model applies to this intent."} />
-            <div className="mt-3">
-              <h4 className="text-xs font-semibold">3 · Retrieved context ({result.sources.length})</h4>
-              {result.sources.length === 0 ? (
-                <p className="mt-1 text-xs text-muted">No chunks above the relevance threshold.</p>
-              ) : (
-                <ul className="mt-1 space-y-1.5">
-                  {result.sources.map((s, i) => (
-                    <li key={i} className="rounded border border-border p-2 text-xs">
-                      <span className="font-medium">[{s.documentName} - Page {s.pageNumber}]</span>{" "}
-                      <span className="text-muted">score {s.score.toFixed(3)}</span>
-                      <p className="mt-1 text-muted">{s.excerpt}…</p>
-                    </li>
-                  ))}
-                </ul>
+            <div className="mt-4 rounded-lg border border-border bg-background p-4 text-sm leading-relaxed whitespace-pre-wrap">
+              {splitAnswer(result.answer).map((seg, i) =>
+                seg.type === "text" ? (
+                  <span key={i}>{seg.text}</span>
+                ) : seg.type === "source" ? (
+                  <span
+                    key={i}
+                    title={`${seg.documentName}, page ${seg.pageNumber}`}
+                    className="mx-0.5 inline-flex items-center gap-1 rounded-md border border-accent/25 bg-accent/10 px-1.5 py-px align-baseline text-xs font-medium whitespace-nowrap text-accent"
+                  >
+                    <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+                      <path d="M4.5 2.5h5l3 3v8a1 1 0 01-1 1h-7a1 1 0 01-1-1v-10a1 1 0 011-1z" />
+                    </svg>
+                    {seg.documentName} · p.{seg.pageNumber}
+                  </span>
+                ) : (
+                  <span
+                    key={i}
+                    className="mx-0.5 inline-flex items-center gap-1 rounded-md border border-accent-2/25 bg-accent-2/10 px-1.5 py-px align-baseline text-xs font-medium whitespace-nowrap text-accent-2"
+                  >
+                    ⚙ Rule: {seg.model}
+                  </span>
+                ),
               )}
             </div>
-          </details>
-        </div>
-      )}
-    </section>
-  );
-}
 
-function TraceBlock({ title, value }: { title: string; value: unknown }) {
-  return (
-    <div className="mt-3">
-      <h4 className="text-xs font-semibold">{title}</h4>
-      <pre className="mt-1 overflow-x-auto rounded bg-background p-2 font-mono text-xs">
-        {typeof value === "string" ? value : JSON.stringify(value, null, 2)}
-      </pre>
+            {result.invalidCitations.length > 0 && (
+              <p className="mt-3 text-xs text-danger">Removed fabricated citations: {result.invalidCitations.join(", ")}</p>
+            )}
+          </Card>
+
+          <PipelineInspector result={result} />
+        </>
+      )}
     </div>
   );
 }

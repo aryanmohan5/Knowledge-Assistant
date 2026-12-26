@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { Dashboard } from "./Dashboard";
 
-export const metadata = { title: "Documents · Knowledge Assistant" };
+export const metadata = { title: "Dashboard · Knowledge Assistant" };
 
 export default async function DashboardPage() {
   const session = await auth();
