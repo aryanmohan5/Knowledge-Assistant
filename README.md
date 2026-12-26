@@ -9,6 +9,8 @@ A multi-tenant SaaS that turns an organization's PDFs into an embeddable questio
 
 Built with Next.js 15 (App Router), MongoDB Atlas with Vector Search (Mongoose), Auth.js v5, LangChain, and Tailwind CSS.
 
+For the full architecture (HLD/LLD, data-flow diagrams) and a step-by-step testing walkthrough, see [Docs/ARCHITECTURE_AND_WALKTHROUGH.md](Docs/ARCHITECTURE_AND_WALKTHROUGH.md).
+
 **Contents**
 - [Quick start](#quick-start)
 - [Architecture: LLM vs. System 1](#architecture-llm-vs-system-1)
@@ -331,7 +333,8 @@ The automated suite can't run `$vectorSearch`, which needs Atlas. The full quest
 ## Project structure
 
 ```
-demo.html                     external "host site" that embeds the widget
+demo.html                     external "host site" with a floating launcher that embeds the widget
+Docs/                         architecture, data flows and walkthrough
 QUESTIONS.md                  manual test questions with expected outcomes
 scripts/
   create-search-indexes.ts    Atlas Vector Search + unique indexes (npm run db:indexes)

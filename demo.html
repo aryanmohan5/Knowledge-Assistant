@@ -4,86 +4,239 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Northbridge University · Student Portal (demo host site)</title>
+  <!--
+    A stand-in third-party website. It has no connection to the Knowledge Assistant
+    except the <iframe> created below: the same snippet a customer pastes into their site.
+    Serve it from its own origin with `npm run demo` so frame-ancestors applies.
+  -->
   <style>
-    :root { --ink: #1d2433; --muted: #5d6576; --line: #e3e6ec; --brand: #6b1f2a; --bg: #f6f5f2; }
+    :root {
+      --ink: #1b2130; --muted: #5d6576; --line: #e4e6ec; --bg: #f5f4f0; --card: #ffffff;
+      --brand: #6b1f2a; --brand-2: #8c2a37; --gold: #c9a227; --accent: #3355e0;
+      --shadow: 0 1px 2px rgba(20,24,33,.05), 0 8px 24px -12px rgba(20,24,33,.18);
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: Georgia, "Times New Roman", serif; color: var(--ink); background: var(--bg); }
-    header { background: var(--brand); color: #fff; padding: 18px 24px; display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
-    header h1 { margin: 0; font-size: 22px; letter-spacing: .3px; }
-    header nav { font-family: system-ui, sans-serif; font-size: 14px; opacity: .85; display: flex; gap: 16px; }
-    main { max-width: 1100px; margin: 0 auto; padding: 28px 24px 120px; display: grid; grid-template-columns: 1fr 380px; gap: 32px; }
-    article h2 { margin-top: 0; font-size: 26px; }
-    article p, article li { line-height: 1.6; font-size: 17px; }
-    .note { font-family: system-ui, sans-serif; font-size: 13px; color: var(--muted); border-left: 3px solid var(--line); padding-left: 12px; }
-    aside h3 { font-family: system-ui, sans-serif; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 8px; }
-    .assistant-frame { width: 100%; height: 600px; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: 0 6px 24px rgba(20, 24, 33, .08); }
-    .setup { font-family: system-ui, sans-serif; font-size: 14px; background: #fff; border: 1px dashed #c9ced8; border-radius: 12px; padding: 16px; line-height: 1.5; }
+    body { margin: 0; font-family: var(--sans); color: var(--ink); background: var(--bg); }
+    a { color: inherit; text-decoration: none; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+    /* Status bar: which assistant origin and token this demo is wired to. */
+    .status { background: #111827; color: #cbd2e0; font-size: 12px; }
+    .status .wrap { max-width: 1160px; margin: 0 auto; padding: 7px 24px; display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
+    .status b { color: #fff; font-weight: 600; }
+    .status code { background: rgba(255,255,255,.08); padding: 1px 6px; border-radius: 4px; color: #e5e9f2; }
+    .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+    .dot.on { background: #34d399; box-shadow: 0 0 0 3px rgba(52,211,153,.2); }
+    .dot.off { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245,158,11,.2); }
+    .status .spacer { flex: 1; }
+    .status a { color: #9db4ff; font-weight: 500; }
+    .status a:hover { text-decoration: underline; }
+
+    /* Portal chrome */
+    .topbar { background: var(--brand); color: #fff; }
+    .topbar .wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; height: 64px; display: flex; align-items: center; gap: 28px; }
+    .crest { display: flex; align-items: center; gap: 10px; font-family: Georgia, "Times New Roman", serif; font-size: 19px; letter-spacing: .2px; }
+    .crest span.mark { width: 34px; height: 34px; border-radius: 8px; background: var(--gold); color: var(--brand); display: grid; place-items: center; font-weight: 800; font-family: var(--sans); }
+    .topbar nav { display: flex; gap: 22px; font-size: 14px; opacity: .9; }
+    .topbar nav a:hover { opacity: 1; text-decoration: underline; text-underline-offset: 4px; }
+    .topbar .me { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 13px; }
+    .avatar { width: 32px; height: 32px; border-radius: 50%; background: rgba(255,255,255,.18); display: grid; place-items: center; font-weight: 600; }
+
+    main { max-width: 1160px; margin: 0 auto; padding: 28px 24px 140px; }
+    .hero { background: linear-gradient(135deg, var(--brand) 0%, var(--brand-2) 60%, #a23a47 100%); color: #fff; border-radius: 16px; padding: 30px 32px; box-shadow: var(--shadow); position: relative; overflow: hidden; }
+    .hero::after { content: ""; position: absolute; right: -60px; top: -60px; width: 240px; height: 240px; border-radius: 50%; background: rgba(201,162,39,.18); }
+    .hero p.kicker { margin: 0; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; opacity: .8; }
+    .hero h1 { margin: 8px 0 6px; font-family: Georgia, "Times New Roman", serif; font-size: 30px; font-weight: 600; }
+    .hero p { margin: 0; max-width: 620px; line-height: 1.55; opacity: .92; }
+    .hero button { margin-top: 18px; background: #fff; color: var(--brand); border: 0; border-radius: 10px; padding: 10px 16px; font-weight: 600; font-size: 14px; cursor: pointer; }
+    .hero button:hover { filter: brightness(.96); }
+
+    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 22px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; box-shadow: var(--shadow); }
+    .card .icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: #f3eef0; color: var(--brand); font-size: 18px; }
+    .card h3 { margin: 12px 0 4px; font-size: 15px; }
+    .card p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
+
+    .cols { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; margin-top: 16px; }
+    .card h2 { margin: 0 0 12px; font-size: 15px; }
+    .news li { padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.45; }
+    .news li:first-child { border-top: 0; padding-top: 0; }
+    .news small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+    ul.clean { list-style: none; margin: 0; padding: 0; }
+    .ask li { margin-bottom: 8px; }
+    .ask button { width: 100%; text-align: left; background: #f7f7f9; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; }
+    .ask button:hover { border-color: var(--accent); background: #f2f5ff; }
+    .ask em { color: var(--muted); }
+    .hint { font-size: 12px; color: var(--muted); margin: 10px 0 0; line-height: 1.5; }
+
+    footer { text-align: center; color: var(--muted); font-size: 12px; padding: 28px 24px 100px; }
+
+    /* Floating launcher + panel */
+    .launcher { position: fixed; right: 24px; bottom: 24px; z-index: 50; width: 58px; height: 58px; border-radius: 50%; border: 0; cursor: pointer; background: var(--accent); color: #fff; box-shadow: 0 10px 30px -8px rgba(51,85,224,.6), 0 2px 6px rgba(0,0,0,.15); display: grid; place-items: center; transition: transform .15s ease; }
+    .launcher:hover { transform: scale(1.05); }
+    .launcher:focus-visible { outline: 3px solid rgba(51,85,224,.45); outline-offset: 3px; }
+    .launcher svg { width: 26px; height: 26px; }
+    .launcher .badge { position: absolute; top: -2px; right: -2px; background: #ef4444; color: #fff; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 6px; border: 2px solid var(--bg); }
+    .panel { position: fixed; right: 24px; bottom: 96px; z-index: 49; width: 400px; height: 600px; max-height: calc(100vh - 120px); border-radius: 16px; overflow: hidden; background: #fff; box-shadow: 0 24px 60px -12px rgba(20,24,33,.35), 0 0 0 1px rgba(20,24,33,.06); transform-origin: bottom right; transition: opacity .18s ease, transform .18s ease; }
+    .panel[hidden] { display: block; opacity: 0; transform: translateY(12px) scale(.97); pointer-events: none; visibility: hidden; }
+    .panel iframe { width: 100%; height: 100%; border: 0; display: block; }
+    .setup { padding: 22px; font-size: 14px; line-height: 1.6; height: 100%; overflow: auto; }
+    .setup h3 { margin: 0 0 6px; font-size: 16px; }
+    .setup ol { padding-left: 20px; margin: 10px 0; }
     .setup code { background: #f0f1f4; padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
-    footer { font-family: system-ui, sans-serif; font-size: 12px; color: var(--muted); text-align: center; padding: 24px; }
-    @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+
+    @media (max-width: 980px) { .grid { grid-template-columns: repeat(2, 1fr); } .cols { grid-template-columns: 1fr; } .topbar nav { display: none; } }
+    @media (max-width: 520px) {
+      .panel { right: 0; bottom: 0; width: 100vw; height: 100dvh; max-height: none; border-radius: 0; }
+      .launcher { right: 16px; bottom: 16px; }
+      .panel:not([hidden]) ~ .launcher { bottom: auto; top: 12px; width: 44px; height: 44px; }
+      .grid { grid-template-columns: 1fr; }
+      .hero h1 { font-size: 24px; }
+    }
   </style>
 </head>
 <body>
-  <header>
-    <h1>Northbridge University</h1>
-    <nav><span>Students</span><span>Financial Aid</span><span>Housing</span><span>Policies</span></nav>
+  <div class="status" role="status">
+    <div class="wrap">
+      <span><span class="dot off" id="status-dot"></span><b id="status-state">Assistant not configured</b></span>
+      <span>Assistant origin <code id="status-app">—</code></span>
+      <span>Host origin <code id="status-host">—</code></span>
+      <span>Token <code id="status-token">none</code></span>
+      <span class="spacer"></span>
+      <a id="status-open" href="#" target="_blank" rel="noopener noreferrer" hidden>Open full page ↗</a>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="wrap">
+      <a class="crest" href="#"><span class="mark">N</span>Northbridge University</a>
+      <nav aria-label="Portal">
+        <a href="#">Dashboard</a><a href="#">Courses</a><a href="#">Financial Aid</a><a href="#">Housing</a><a href="#">Policies</a>
+      </nav>
+      <div class="me"><span>Jordan Lee</span><span class="avatar" aria-hidden="true">JL</span></div>
+    </div>
   </header>
 
   <main>
-    <article>
-      <h2>Welcome to the Student Portal</h2>
-      <p>
-        This page stands in for a third-party website. It has no connection to the Knowledge Assistant
-        except the <code>&lt;iframe&gt;</code> on the right, the same snippet a customer would paste into their own site.
-      </p>
-      <p>Try asking the assistant:</p>
-      <ul>
-        <li>I have a 3.2 GPA and I am a junior. Am I eligible for the merit scholarship?</li>
-        <li>Which office handles housing policies?</li>
-        <li>What is the cafeteria's lunch menu? <em>(not in the documents)</em></li>
-      </ul>
-      <p class="note">
-        Answers come only from this organization's uploaded PDFs, with document and page citations.
-        Eligibility and routing decisions are computed by deterministic rules, not by the AI.
-      </p>
-    </article>
+    <section class="hero">
+      <p class="kicker">Student Portal · Spring term</p>
+      <h1>Good afternoon, Jordan</h1>
+      <p>Scholarship applications for next year are open, and housing selection starts soon. Have a question about a policy, eligibility or which office to contact? Ask the Northbridge assistant; every answer cites the official document and page.</p>
+      <button type="button" data-open-assistant>Ask the assistant</button>
+    </section>
 
-    <aside>
-      <h3>Ask Northbridge</h3>
-      <div id="assistant"></div>
-    </aside>
+    <section class="grid" aria-label="Quick links">
+      <a class="card" href="#"><div class="icon">🎓</div><h3>Financial Aid</h3><p>Merit scholarship, renewals and award letters.</p></a>
+      <a class="card" href="#"><div class="icon">🏠</div><h3>Housing</h3><p>Residence life guide, room selection and move-in.</p></a>
+      <a class="card" href="#"><div class="icon">🗂️</div><h3>Registrar</h3><p>Enrollment, transcripts and academic calendar.</p></a>
+      <a class="card" href="#"><div class="icon">⚖️</div><h3>Student Policies</h3><p>Handbook, academic integrity and conduct.</p></a>
+    </section>
+
+    <section class="cols">
+      <div class="card">
+        <h2>Announcements</h2>
+        <ul class="clean news">
+          <li>Merit Scholarship applications close at the end of the month.<small>Financial Aid Office</small></li>
+          <li>Residence hall quiet hours begin at 10 p.m. during exam weeks.<small>Residence Life</small></li>
+          <li>Academic integrity workshop for new students this Thursday.<small>Dean of Students</small></li>
+        </ul>
+      </div>
+      <div class="card ask">
+        <h2>Try asking the assistant</h2>
+        <ul class="clean">
+          <li><button type="button" data-question>I have a 3.2 GPA and I am a junior. Am I eligible for the merit scholarship?</button></li>
+          <li><button type="button" data-question>Which office handles housing policies?</button></li>
+          <li><button type="button" data-question>What is the cafeteria's lunch menu? <em>(not in the documents)</em></button></li>
+        </ul>
+        <p class="hint">Clicking copies the question to your clipboard and opens the assistant, so you can paste it in. Eligibility and routing decisions are computed by deterministic rules, not by the AI.</p>
+      </div>
+    </section>
   </main>
 
-  <footer>Demo host page · served at its own origin so the assistant's frame-ancestors policy applies</footer>
+  <footer>Demo host page · served from its own origin so the assistant's <code>frame-ancestors</code> policy applies</footer>
+
+  <div class="panel" id="assistant-panel" role="dialog" aria-label="Northbridge assistant" hidden></div>
+  <button class="launcher" id="launcher" type="button" aria-controls="assistant-panel" aria-expanded="false" aria-label="Open the Northbridge assistant">
+    <svg id="icon-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 01-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1121 12z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg>
+    <svg id="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="display:none"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    <span class="badge" id="launcher-badge">1</span>
+  </button>
 
   <script>
-    // The token is passed in the URL (printed by `npm run seed`), so no credential lives in this file:
+    // The token comes from the URL (printed by `npm run seed`), so no credential lives in this file:
     //   http://localhost:5500/demo.html?token=ka_live_...&app=http://localhost:3000
     (function () {
       var params = new URLSearchParams(window.location.search);
       var token = params.get("token");
       var app = (params.get("app") || "http://localhost:3000").replace(/\/+$/, "");
-      var slot = document.getElementById("assistant");
+      var embedUrl = token ? app + "/embed/" + encodeURIComponent(token) : null;
 
-      if (!token) {
-        slot.innerHTML =
-          '<div class="setup"><strong>No assistant token yet.</strong><br>' +
-          "1. Start the app: <code>npm run dev</code><br>" +
-          "2. Seed demo data: <code>npm run seed</code><br>" +
-          "3. Serve this page: <code>npm run demo</code><br>" +
-          "4. Open the <code>demo.html?token=…</code> URL the seed printed.<br><br>" +
-          "Or create a token on the dashboard with <code>" + window.location.origin + "</code> as an allowed origin and add <code>?token=…</code> to this URL.</div>";
-        return;
+      var panel = document.getElementById("assistant-panel");
+      var launcher = document.getElementById("launcher");
+      var iconOpen = document.getElementById("icon-open");
+      var iconClose = document.getElementById("icon-close");
+      var badge = document.getElementById("launcher-badge");
+      var loaded = false;
+
+      // --- Status bar ---
+      document.getElementById("status-app").textContent = app;
+      document.getElementById("status-host").textContent = window.location.origin;
+      if (token) {
+        document.getElementById("status-token").textContent = token.slice(0, 14) + "…";
+        document.getElementById("status-state").textContent = "Assistant connected";
+        document.getElementById("status-dot").className = "dot on";
+        var openLink = document.getElementById("status-open");
+        openLink.href = embedUrl;
+        openLink.hidden = false;
       }
 
-      // --- Embed snippet: this is all a customer site needs. ---
-      var iframe = document.createElement("iframe");
-      iframe.className = "assistant-frame";
-      iframe.title = "Northbridge University assistant";
-      iframe.src = app + "/embed/" + encodeURIComponent(token);
-      iframe.allow = "clipboard-write";
-      iframe.referrerPolicy = "no-referrer";
-      slot.appendChild(iframe);
+      function mount() {
+        if (loaded) return;
+        loaded = true;
+        if (!token) {
+          panel.innerHTML =
+            '<div class="setup"><h3>No assistant token yet</h3>' +
+            "<ol><li>Start the app: <code>npm run dev</code></li>" +
+            "<li>Seed demo data: <code>npm run seed</code></li>" +
+            "<li>Serve this page: <code>npm run demo</code></li>" +
+            "<li>Open the <code>demo.html?token=…</code> URL the seed printed.</li></ol>" +
+            "Or create a token on the dashboard with <code>" + window.location.origin + "</code> as an allowed origin and add <code>?token=…</code> to this URL.</div>";
+          return;
+        }
+        // --- Embed snippet: this is all a customer site needs. ---
+        var iframe = document.createElement("iframe");
+        iframe.title = "Northbridge University assistant";
+        iframe.src = embedUrl;
+        iframe.allow = "clipboard-write";
+        iframe.referrerPolicy = "no-referrer";
+        panel.appendChild(iframe);
+      }
+
+      function setOpen(open) {
+        if (open) mount();
+        panel.hidden = !open;
+        launcher.setAttribute("aria-expanded", String(open));
+        launcher.setAttribute("aria-label", open ? "Close the Northbridge assistant" : "Open the Northbridge assistant");
+        iconOpen.style.display = open ? "none" : "";
+        iconClose.style.display = open ? "" : "none";
+        if (open) badge.style.display = "none";
+      }
+
+      launcher.addEventListener("click", function () { setOpen(panel.hidden); });
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && !panel.hidden) { setOpen(false); launcher.focus(); }
+      });
+      document.querySelectorAll("[data-open-assistant]").forEach(function (el) {
+        el.addEventListener("click", function () { setOpen(true); });
+      });
+      document.querySelectorAll("[data-question]").forEach(function (el) {
+        el.addEventListener("click", function () {
+          var q = el.childNodes[0].textContent.trim();
+          if (navigator.clipboard) navigator.clipboard.writeText(q).catch(function () {});
+          setOpen(true);
+        });
+      });
     })();
   </script>
 </body>
