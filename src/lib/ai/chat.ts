@@ -3,9 +3,10 @@ import { ChatOpenAI } from "@langchain/openai";
 import { getAiApiKey, getChatConfig } from "@/lib/env";
 
 /**
- * LangChain chat model for the provider selected by AI_PROVIDER. Groq is
- * reached through its OpenAI-compatible endpoint, so one client class serves
- * both. Chat Completions is forced because Groq has no Responses API.
+ * LangChain chat model for the provider selected by CHAT_PROVIDER (falls back
+ * to AI_PROVIDER). Groq, OpenAI and Gemini are all reached through their
+ * OpenAI-compatible endpoints, so one client class serves every provider.
+ * Chat Completions is forced because Groq and Gemini have no Responses API.
  */
 export function createChatModel(
   opts: { temperature?: number; maxTokens?: number; json?: boolean } = {},
@@ -20,7 +21,7 @@ export function createChatModel(
     timeout: 30_000,
     maxRetries: 2,
     useResponsesApi: false,
-    // JSON mode is supported by both OpenAI and Groq; the output is still validated with zod.
+    // JSON mode is supported by OpenAI, Groq and Gemini; the output is still validated with zod.
     modelKwargs: opts.json ? { response_format: { type: "json_object" } } : undefined,
   });
 }

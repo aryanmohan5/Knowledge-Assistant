@@ -3,7 +3,17 @@ import { EmbeddingError, embedTexts } from "@/lib/ai/embeddings";
 import { getEmbeddingConfig } from "@/lib/env";
 import { mockEmbeddingsApi } from "./pdfHelpers";
 
-const KEYS = ["AI_PROVIDER", "EMBEDDING_DIMENSIONS", "EMBEDDING_MODEL", "AI_BASE_URL", "GROQ_API_KEY", "OPENAI_API_KEY"];
+const KEYS = [
+  "AI_PROVIDER",
+  "EMBEDDING_PROVIDER",
+  "EMBEDDING_DIMENSIONS",
+  "EMBEDDING_MODEL",
+  "EMBEDDING_BASE_URL",
+  "AI_BASE_URL",
+  "GROQ_API_KEY",
+  "OPENAI_API_KEY",
+  "GEMINI_API_KEY",
+];
 let saved: Record<string, string | undefined>;
 
 beforeEach(() => {
@@ -114,7 +124,63 @@ describe("AI_PROVIDER=OpenAI", () => {
   });
 });
 
+describe("EMBEDDING_PROVIDER=Gemini", () => {
+  beforeEach(() => {
+    process.env.EMBEDDING_PROVIDER = "Gemini";
+    process.env.GEMINI_API_KEY = "gemini_test";
+  });
+
+  it("uses Gemini's OpenAI-compatible endpoint with gemini-embedding-001 (3072 dims)", async () => {
+    const fetch = mockEmbeddingsApi(3072);
+    const [v] = await embedTexts(["hello"], "document");
+    expect(v).toHaveLength(3072);
+
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toBe("https://generativelanguage.googleapis.com/v1beta/openai/embeddings");
+    const body = JSON.parse(String(init?.body));
+    expect(body.model).toBe("gemini-embedding-001");
+    expect(body.input).toEqual(["hello"]);
+    expect(body).not.toHaveProperty("dimensions");
+    expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer gemini_test");
+  });
+
+  it("requires GEMINI_API_KEY", async () => {
+    delete process.env.GEMINI_API_KEY;
+    await expect(embedTexts(["x"], "document")).rejects.toThrow(/GEMINI_API_KEY/);
+  });
+
+  it("overrides AI_PROVIDER and ignores the legacy AI_BASE_URL", () => {
+    process.env.AI_PROVIDER = "Groq";
+    process.env.AI_BASE_URL = "https://proxy.example/v1";
+    expect(getEmbeddingConfig()).toMatchObject({
+      provider: "gemini",
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+      model: "gemini-embedding-001",
+      dimensions: 3072,
+    });
+  });
+
+  it("honours EMBEDDING_BASE_URL", () => {
+    process.env.EMBEDDING_BASE_URL = "https://proxy.example/v1/";
+    expect(getEmbeddingConfig().baseUrl).toBe("https://proxy.example/v1");
+  });
+});
+
+it("still applies AI_BASE_URL when only the legacy AI_PROVIDER is set", () => {
+  process.env.AI_PROVIDER = "OpenAI";
+  process.env.AI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/";
+  expect(getEmbeddingConfig()).toMatchObject({
+    provider: "openai",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+  });
+});
+
 it("rejects an unknown AI_PROVIDER", () => {
   process.env.AI_PROVIDER = "Anthropic";
   expect(() => getEmbeddingConfig()).toThrow(/Groq.*OpenAI/);
+});
+
+it("rejects an unknown EMBEDDING_PROVIDER", () => {
+  process.env.EMBEDDING_PROVIDER = "Cohere";
+  expect(() => getEmbeddingConfig()).toThrow(/EMBEDDING_PROVIDER/);
 });

@@ -63,7 +63,8 @@ async function postEmbeddings(url: string, apiKey: string, body: unknown): Promi
 }
 
 /**
- * Embeds texts through the provider selected by AI_PROVIDER, using its
+ * Embeds texts through the provider selected by EMBEDDING_PROVIDER (falls
+ * back to AI_PROVIDER), using its
  * OpenAI-compatible `/embeddings` endpoint. Every returned vector is checked
  * against the configured dimensions so a mismatched model can never write
  * vectors the Atlas index can't use.

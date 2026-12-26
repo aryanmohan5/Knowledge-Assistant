@@ -26,7 +26,7 @@ Built with Next.js 15 (App Router), MongoDB Atlas with Vector Search (Mongoose),
 ### Prerequisites
 - Node.js 20+ (developed on 24)
 - A **MongoDB Atlas** cluster (the free M0 tier works). Atlas is required because the app uses Vector Search and transactions; a local community `mongod` supports neither.
-- An API key for **OpenAI** or **Groq**
+- API keys for your chat and embedding providers (**Groq**, **Gemini** or **OpenAI**; recommended: Groq chat + Gemini embeddings)
 
 ### 1. Configure
 
@@ -42,9 +42,11 @@ Fill in `.env.local`. It is gitignored; never commit it.
 | `MONGODB_URI` | yes | Atlas connection string |
 | `MONGODB_DB` | | Database name (default from the URI) |
 | `AUTH_SECRET` | yes | `npx auth secret` or `openssl rand -base64 32` |
-| `AI_PROVIDER` | | `OpenAI` (default) or `Groq` |
-| `OPENAI_API_KEY` / `GROQ_API_KEY` | yes | The key for the chosen provider |
-| `CHAT_MODEL`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS`, `AI_BASE_URL` | | Overrides; see [Providers](#providers) |
+| `CHAT_PROVIDER` | | `Groq`, `OpenAI` or `Gemini` for the Decomposer and Synthesizer (falls back to `AI_PROVIDER`) |
+| `EMBEDDING_PROVIDER` | | `Gemini`, `OpenAI` or `Groq` for embeddings (falls back to `AI_PROVIDER`) |
+| `GROQ_API_KEY` / `GEMINI_API_KEY` / `OPENAI_API_KEY` | yes | Keys for the providers in use |
+| `AI_PROVIDER` | | Legacy single toggle for both roles; `OpenAI` (default) |
+| `CHAT_MODEL`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS`, `CHAT_BASE_URL`, `EMBEDDING_BASE_URL`, `AI_BASE_URL` | | Overrides; see [Providers](#providers) |
 | `ASK_MIN_RELEVANCE` | | Retrieval score cut-off, 0–1 (default 0.6) |
 | `APP_URL` | | Public URL of the app; set it in production behind a proxy |
 
@@ -70,12 +72,15 @@ Then:
 
 ### Providers
 
-| `AI_PROVIDER` | Endpoint | Embeddings | Chat (Decomposer + Synthesizer) | Key |
+| Provider | Endpoint | Embeddings | Chat (Decomposer + Synthesizer) | Key |
 |---|---|---|---|---|
 | `OpenAI` | `https://api.openai.com/v1` | `text-embedding-3-small` (1536) | `gpt-4o-mini` | `OPENAI_API_KEY` |
 | `Groq` | `https://api.groq.com/openai/v1` | `nomic-embed-text-v1_5` (768) | `llama-3.3-70b-versatile` | `GROQ_API_KEY` |
+| `Gemini` | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-embedding-001` (3072) | `gemini-2.5-flash` | `GEMINI_API_KEY` |
 
-Both providers are reached through their OpenAI-compatible APIs:
+Chat and embeddings are chosen independently with `CHAT_PROVIDER` and `EMBEDDING_PROVIDER`; each uses its own provider's endpoint and key. The legacy `AI_BASE_URL` only applies to a role whose provider comes from `AI_PROVIDER`.
+
+All providers are reached through their OpenAI-compatible APIs:
 - Embeddings: direct `/embeddings` calls (`src/lib/ai/embeddings.ts`)
 - Chat: LangChain `ChatOpenAI` with a custom `baseURL` (`src/lib/ai/chat.ts`)
 
@@ -310,7 +315,7 @@ npm run typecheck && npm run lint && npm test && npm run build
 - **PDF extraction and chunking**
 - **Upload limits:** 10 MB, 20 pages, 10 documents, concurrent uploads, duplicates, non-PDFs
 - **Ingestion:** chunk tagging, cleanup on failure or delete
-- **Embedding providers:** Groq and OpenAI endpoints, prefixes, retries, dimension checks
+- **Embedding providers:** Groq, OpenAI and Gemini endpoints, prefixes, retries, dimension checks
 - **System 1:** eligibility boundaries; routing synonyms and unknown categories
 - **The `/api/ask` pipeline**, with injected fake LLMs and retrieval: the Decomposer's retry and fallback, System 1 → Synthesizer flow, skipping the Synthesizer on no context, stripping fabricated citations, stage-tagged errors, and token → tenant scoping
 - **Embed:** token checks, `frame-ancestors` header building (injection attempts dropped), citation rendering

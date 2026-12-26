@@ -27,9 +27,10 @@ export function getEnv(): Env {
 }
 
 // ---------------------------------------------------------------------------
-// Embeddings
+// AI providers (chat and embeddings are configured independently)
 // ---------------------------------------------------------------------------
 
+/** OpenAI-compatible presets. Every provider is reached through `/chat/completions` and `/embeddings`. */
 export const AI_PROVIDERS = {
   groq: {
     baseUrl: "https://api.groq.com/openai/v1",
@@ -45,9 +46,60 @@ export const AI_PROVIDERS = {
     chatModel: "gpt-4o-mini",
     apiKeyEnv: "OPENAI_API_KEY",
   },
+  gemini: {
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+    model: "gemini-embedding-001",
+    dimensions: 3072,
+    chatModel: "gemini-2.5-flash",
+    apiKeyEnv: "GEMINI_API_KEY",
+  },
 } as const;
 
 export type AiProvider = keyof typeof AI_PROVIDERS;
+
+function parseProvider(raw: string, varName: string): AiProvider {
+  const key = raw.trim().toLowerCase();
+  if (!(key in AI_PROVIDERS)) {
+    throw new Error(`${varName} must be "Groq", "OpenAI" or "Gemini" (got "${raw}")`);
+  }
+  return key as AiProvider;
+}
+
+/**
+ * Legacy single toggle (AI_PROVIDER, case-insensitive; defaults to OpenAI).
+ * Used as the fallback for both CHAT_PROVIDER and EMBEDDING_PROVIDER.
+ */
+export function getAiProvider(): AiProvider {
+  return parseProvider(process.env.AI_PROVIDER || "openai", "AI_PROVIDER");
+}
+
+type Role = { providerVar: "CHAT_PROVIDER" | "EMBEDDING_PROVIDER"; baseUrlVar: "CHAT_BASE_URL" | "EMBEDDING_BASE_URL" };
+const CHAT: Role = { providerVar: "CHAT_PROVIDER", baseUrlVar: "CHAT_BASE_URL" };
+const EMBEDDING: Role = { providerVar: "EMBEDDING_PROVIDER", baseUrlVar: "EMBEDDING_BASE_URL" };
+
+/**
+ * Provider and endpoint for one role. The role-specific provider var wins
+ * over AI_PROVIDER. The legacy AI_BASE_URL only applies when the role's
+ * provider was *not* set explicitly, so e.g. a Gemini AI_BASE_URL can never
+ * redirect CHAT_PROVIDER=Groq traffic.
+ */
+function resolveRole(role: Role): { provider: AiProvider; baseUrl: string } {
+  const explicit = process.env[role.providerVar]?.trim();
+  const provider = explicit ? parseProvider(explicit, role.providerVar) : getAiProvider();
+  const baseUrl =
+    process.env[role.baseUrlVar]?.trim() ||
+    (!explicit && process.env.AI_BASE_URL?.trim()) ||
+    AI_PROVIDERS[provider].baseUrl;
+  return { provider, baseUrl: baseUrl.replace(/\/+$/, "") };
+}
+
+export function getChatProvider(): AiProvider {
+  return resolveRole(CHAT).provider;
+}
+
+export function getEmbeddingProvider(): AiProvider {
+  return resolveRole(EMBEDDING).provider;
+}
 
 export type EmbeddingConfig = {
   provider: AiProvider;
@@ -60,24 +112,12 @@ export type EmbeddingConfig = {
 };
 
 /**
- * Embedding settings derived from AI_PROVIDER ("Groq" or "OpenAI",
- * case-insensitive; defaults to OpenAI). Does not require MONGODB_URI or an
- * API key, so models and the index script can use it.
+ * Embedding settings from EMBEDDING_PROVIDER (falls back to AI_PROVIDER).
+ * Does not require MONGODB_URI or an API key, so models and the index script
+ * can use it.
  */
-export function getAiProvider(): AiProvider {
-  const raw = (process.env.AI_PROVIDER || "openai").trim().toLowerCase();
-  if (!(raw in AI_PROVIDERS)) {
-    throw new Error(`AI_PROVIDER must be "Groq" or "OpenAI" (got "${process.env.AI_PROVIDER}")`);
-  }
-  return raw as AiProvider;
-}
-
-function aiBaseUrl(provider: AiProvider): string {
-  return (process.env.AI_BASE_URL?.trim() || AI_PROVIDERS[provider].baseUrl).replace(/\/+$/, "");
-}
-
 export function getEmbeddingConfig(): EmbeddingConfig {
-  const provider = getAiProvider();
+  const { provider, baseUrl } = resolveRole(EMBEDDING);
   const preset = AI_PROVIDERS[provider];
 
   const model = process.env.EMBEDDING_MODEL?.trim() || preset.model;
@@ -92,7 +132,7 @@ export function getEmbeddingConfig(): EmbeddingConfig {
 
   return {
     provider,
-    baseUrl: aiBaseUrl(provider),
+    baseUrl,
     model,
     dimensions,
     requestDimensions: provider === "openai" && !!explicitDims && /^text-embedding-3/.test(model),
@@ -102,12 +142,12 @@ export function getEmbeddingConfig(): EmbeddingConfig {
 
 export type ChatConfig = { provider: AiProvider; baseUrl: string; model: string };
 
-/** Chat (LLM) settings from the same AI_PROVIDER toggle; CHAT_MODEL overrides the default. */
+/** Chat (LLM) settings from CHAT_PROVIDER (falls back to AI_PROVIDER); CHAT_MODEL overrides the default. */
 export function getChatConfig(): ChatConfig {
-  const provider = getAiProvider();
+  const { provider, baseUrl } = resolveRole(CHAT);
   return {
     provider,
-    baseUrl: aiBaseUrl(provider),
+    baseUrl,
     model: process.env.CHAT_MODEL?.trim() || AI_PROVIDERS[provider].chatModel,
   };
 }
@@ -115,6 +155,6 @@ export function getChatConfig(): ChatConfig {
 export function getAiApiKey(provider: AiProvider): string {
   const name = AI_PROVIDERS[provider].apiKeyEnv;
   const key = process.env[name]?.trim();
-  if (!key) throw new Error(`${name} is required when AI_PROVIDER=${provider}`);
+  if (!key) throw new Error(`${name} is required for the ${provider} provider`);
   return key;
 }

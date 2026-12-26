@@ -312,8 +312,8 @@ describe("token validation and tenant isolation", () => {
   });
 });
 
-describe("chat model config (AI_PROVIDER)", () => {
-  const KEYS = ["AI_PROVIDER", "CHAT_MODEL", "AI_BASE_URL"];
+describe("chat model config (CHAT_PROVIDER / AI_PROVIDER)", () => {
+  const KEYS = ["AI_PROVIDER", "CHAT_PROVIDER", "CHAT_MODEL", "CHAT_BASE_URL", "AI_BASE_URL"];
   let saved: Record<string, string | undefined>;
   beforeEach(() => {
     saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
@@ -330,5 +330,33 @@ describe("chat model config (AI_PROVIDER)", () => {
     process.env.AI_PROVIDER = "OpenAI";
     process.env.CHAT_MODEL = "gpt-4.1-mini";
     expect(getChatConfig()).toEqual({ provider: "openai", baseUrl: "https://api.openai.com/v1", model: "gpt-4.1-mini" });
+  });
+
+  it("CHAT_PROVIDER=Groq overrides AI_PROVIDER and ignores the legacy AI_BASE_URL", () => {
+    process.env.AI_PROVIDER = "OpenAI";
+    process.env.AI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/";
+    process.env.CHAT_PROVIDER = "Groq";
+    expect(getChatConfig()).toEqual({ provider: "groq", baseUrl: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile" });
+  });
+
+  it("CHAT_PROVIDER=Gemini uses Gemini's OpenAI-compatible endpoint", () => {
+    process.env.CHAT_PROVIDER = "gemini";
+    expect(getChatConfig()).toEqual({
+      provider: "gemini",
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+      model: "gemini-2.5-flash",
+    });
+  });
+
+  it("legacy AI_PROVIDER + AI_BASE_URL still apply when CHAT_PROVIDER is unset", () => {
+    process.env.AI_PROVIDER = "OpenAI";
+    process.env.AI_BASE_URL = "https://proxy.example/v1/";
+    expect(getChatConfig().baseUrl).toBe("https://proxy.example/v1");
+  });
+
+  it("CHAT_BASE_URL wins over everything", () => {
+    process.env.CHAT_PROVIDER = "Groq";
+    process.env.CHAT_BASE_URL = "https://groq-proxy.example/v1";
+    expect(getChatConfig().baseUrl).toBe("https://groq-proxy.example/v1");
   });
 });
