@@ -15,6 +15,12 @@ const organizationSchema = new Schema(
     },
     status: { type: String, enum: ["active", "suspended"], default: "active", required: true },
     plan: { type: String, enum: ["free", "pro", "enterprise"], default: "free", required: true },
+    /** Question counters, incremented atomically by the /api/ask pipeline. */
+    usage: {
+      questionsAsked: { type: Number, default: 0, min: 0 },
+      questionsAnswered: { type: Number, default: 0, min: 0 },
+      questionsUnanswered: { type: Number, default: 0, min: 0 },
+    },
   },
   { timestamps: true, strict: "throw", strictQuery: "throw" },
 );

@@ -318,6 +318,7 @@ npm run typecheck && npm run lint && npm test && npm run build
 - **Embedding providers:** Groq, OpenAI and Gemini endpoints, prefixes, retries, dimension checks
 - **System 1:** eligibility boundaries; routing synonyms and unknown categories
 - **The `/api/ask` pipeline**, with injected fake LLMs and retrieval: the Decomposer's retry and fallback, System 1 → Synthesizer flow, skipping the Synthesizer on no context, stripping fabricated citations, stage-tagged errors, and token → tenant scoping
+- **Usage counters and token regeneration:** answered vs. not-found counting, no count on failed calls, per-tenant isolation; regeneration carries settings over, revokes the old token, rejects other tenants' / revoked / expired tokens, and fails closed on deleted knowledge bases
 - **Embed:** token checks, `frame-ancestors` header building (injection attempts dropped), citation rendering
 - **Seed data:** fits the limits, builds deterministically, and matches the System 1 rules
 
@@ -346,7 +347,8 @@ src/
     embed/[token]/            public chat widget
     api/ask                   question-answering pipeline endpoint
     api/knowledge-bases       upload / list / delete
-    api/assistant-tokens      create / list / revoke
+    api/assistant-tokens      create / list / revoke / regenerate
+    api/usage                 question counters, document and active-token counts
     api/public/embed/[token]  frame-ancestors lookup for middleware
   lib/
     ask/                      decomposer, system1/, synthesizer, citations, pipeline

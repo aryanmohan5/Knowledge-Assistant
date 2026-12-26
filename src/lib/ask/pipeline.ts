@@ -6,6 +6,7 @@ import { AiError } from "@/lib/ai/errors";
 import { HttpError } from "@/lib/http/errors";
 import { searchByText, type ChunkHit } from "@/lib/rag/vectorSearch";
 import { resolveAssistantToken, type ResolveFailure } from "@/lib/tenant/assistantToken";
+import { repos } from "@/lib/tenant/repos";
 import type { AssistantTokenPrincipal, TenantContext } from "@/lib/tenant/types";
 import { NOT_FOUND_MESSAGE, verifyCitations, type Citation, type SourceChunk } from "./citations";
 import { decompose, type DecomposerOutcome } from "./decomposer";
@@ -22,6 +23,7 @@ import { hasDecision, runSystem1, type System1Result } from "./system1";
  *   4. System 1     deterministic TypeScript models, fed ONLY the Decomposer's JSON
  *   5. Synthesizer  LLM → answer from System 1 output + retrieved text
  *   6. Grounding    deterministic citation check on the answer
+ *   7. Usage        org counters: asked + answered/unanswered (completed calls only)
  */
 
 export const RETRIEVAL_K = 6;
@@ -57,6 +59,8 @@ export type AskDeps = {
   retrieve: (ctx: TenantContext<AssistantTokenPrincipal>, question: string, knowledgeBaseIds?: string[]) => Promise<ChunkHit[]>;
   decomposerModel: () => BaseChatModel;
   synthesizerModel: () => BaseChatModel;
+  /** Counts a completed question against the tenant's usage. Failures are logged, never surfaced. */
+  recordUsage: (ctx: TenantContext<AssistantTokenPrincipal>, outcome: { notFound: boolean }) => Promise<void>;
 };
 
 export const defaultDeps: AskDeps = {
@@ -64,6 +68,7 @@ export const defaultDeps: AskDeps = {
   retrieve: (ctx, question, knowledgeBaseIds) => searchByText(ctx, question, { k: RETRIEVAL_K, knowledgeBaseIds }),
   decomposerModel: () => createChatModel({ temperature: 0, json: true, maxTokens: 300 }),
   synthesizerModel: () => createChatModel({ temperature: 0, maxTokens: 800 }),
+  recordUsage: (ctx, outcome) => repos(ctx).organization.recordQuestion(outcome),
 };
 
 const TOKEN_ERRORS: Record<ResolveFailure, HttpError> = {
@@ -166,6 +171,14 @@ export async function answerQuestion(
   const report = await timed(trace, "grounding", () => verifyCitations(raw, chunks, system1));
   if (report.invalidCitations.length) {
     trace.at(-1)!.detail = `removed ${report.invalidCitations.length} fabricated citation(s)`;
+  }
+
+  // 7. Usage counters. Awaited so serverless hosts don't drop the write, but a
+  // counter failure must never cost the visitor their answer.
+  try {
+    await deps.recordUsage(tenant, { notFound: report.notFound });
+  } catch (err) {
+    console.error("[usage] failed to record question", err);
   }
 
   return {
